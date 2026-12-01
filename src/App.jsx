@@ -8,6 +8,9 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <a className="hub-link" href="https://jkcog.github.io/persian-resources/">
+        ← Persian Learning Center
+      </a>
       <header className="app-header">
         <h1>
           <span className="latin">Benevis</span> <span className="fa">بنویس</span>
