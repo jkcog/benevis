@@ -10,7 +10,7 @@ export default function App() {
     <div className="app-shell">
       <header className="app-header">
         <h1>
-          <span className="fa">بنویس</span> <span className="latin">Benevis</span>
+          <span className="latin">Benevis</span> <span className="fa">بنویس</span>
         </h1>
         <p className="app-subtitle">Produce Persian script by hand, and on a keyboard.</p>
       </header>

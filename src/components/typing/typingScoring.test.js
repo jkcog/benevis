@@ -74,4 +74,11 @@ describe('scoreTyping', () => {
     const result = scoreTyping('آب', 'آب', 0);
     expect(Number.isFinite(result.cpm)).toBe(true);
   });
+
+  it('caps speed at a plausible ceiling instead of reporting an impossible rate for a paste', () => {
+    // A paste (or Playwright's .fill()) can report ~0ms elapsed for a whole
+    // word; without a floor this would read back as a six-figure cpm.
+    const result = scoreTyping('بهترین', 'بهترین', 1);
+    expect(result.cpm).toBeLessThanOrEqual(1500);
+  });
 });

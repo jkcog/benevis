@@ -67,8 +67,15 @@ export const compareTyped = (target, typed) => {
  */
 export const scoreTyping = (target, typed, elapsedMs) => {
   const { accuracy, correctChars, totalChars, typedChars } = compareTyped(target, typed);
-  const minutes = Math.max(elapsedMs, 1) / 60000;
-  const cpm = Math.round(Array.from(typed).length / minutes);
+  const charCount = Array.from(typed).length;
+  // A paste (or a near-instant fill) can report elapsedMs near 0, which would
+  // otherwise divide by almost nothing and show an impossible speed like
+  // "120000 characters/min". Floor elapsed time at a generous 40ms/character
+  // (1500 cpm, well above any real typing speed) so speed stats stay honest
+  // rather than reporting a number nobody could actually type at.
+  const minPlausibleMs = Math.max(charCount * 40, 50);
+  const minutes = Math.max(elapsedMs, minPlausibleMs) / 60000;
+  const cpm = Math.round(charCount / minutes);
   // Persian has no universal "words" unit shorter than a whole word for a
   // short drill, so wpm here just divides CPM by a conventional 5, the same
   // convention Latin-script typing tests use.
