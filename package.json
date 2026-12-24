@@ -12,7 +12,7 @@
     "test:ci": "vitest run"
   },
   "dependencies": {
-    "persian-core": "github:jkcog/persian-core#0a31c7b87d6c734309894249ab0e5c3b65605a1e",
+    "persian-core": "github:jkcog/persian-core#aac7a9bfd394ef2e48c9089925f9830781977710",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

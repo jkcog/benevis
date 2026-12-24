@@ -1,59 +1,59 @@
 import { useState } from 'react';
 import './App.css';
-import { HandwritingPractice } from './components/handwriting/HandwritingPractice';
-import { TypingPractice } from './components/typing/TypingPractice';
+import { Type } from './components/Type';
+import { Write } from './components/Write';
+import { LETTERS } from './letters';
+import { loadProgress, recordAttempt } from './progress';
+import { TO_TYPE, TO_WRITE } from './words';
+
+const MODES = {
+  letters: { label: 'Letters', items: LETTERS, key: 'write', View: Write },
+  words: { label: 'Words', items: TO_WRITE, key: 'write', View: Write },
+  keyboard: { label: 'Keyboard', items: TO_TYPE, key: 'type', View: Type },
+};
 
 export default function App() {
-  const [mode, setMode] = useState('write');
+  const [mode, setMode] = useState('letters');
+  const [saved, setSaved] = useState(loadProgress);
+  // Where each mode is up to. It starts at the first one not yet known.
+  const [at, setAt] = useState(() => Object.fromEntries(Object.entries(MODES).map(([name, { items, key }]) =>
+    [name, Math.max(0, items.findIndex((item) => !saved[`${key}:${item.id}`]?.mastered))])));
+  const [turn, setTurn] = useState(0);
+
+  const { items, key, View } = MODES[mode];
+  const known = (item) => Boolean(saved[`${key}:${item.id}`]?.mastered);
+  const index = at[mode];
+  const item = items[index];
+
+  const next = () => {
+    const after = [...items.keys()].map((n) => (index + 1 + n) % items.length);
+    setAt({ ...at, [mode]: after.find((n) => !known(items[n])) ?? after[0] });
+    setTurn(turn + 1);
+  };
 
   return (
-    <div className="app-shell">
-      <a className="hub-link" href="https://jkcog.github.io/persian-resources/">
-        ← Persian Learning Center
-      </a>
-      <header className="app-header">
-        <h1>
-          <span className="latin">Benevis</span> <span className="fa">بنویس</span>
-        </h1>
-        <p className="app-subtitle">Produce Persian script by hand, and on a keyboard.</p>
+    <div className="app">
+      <header>
+        <p className="name">benevis</p>
+        <nav aria-label="What to practise">
+          {Object.entries(MODES).map(([name, { label }]) => (
+            <button key={name} type="button" className={`tab${mode === name ? ' on' : ''}`} aria-pressed={mode === name} onClick={() => setMode(name)}>
+              {label}
+            </button>
+          ))}
+        </nav>
       </header>
-
-      <nav className="mode-switcher" role="tablist" aria-label="Practice mode">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'write'}
-          className={mode === 'write' ? 'active' : ''}
-          onClick={() => setMode('write')}
-        >
-          Handwriting
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'type'}
-          className={mode === 'type' ? 'active' : ''}
-          onClick={() => setMode('type')}
-        >
-          Typing
-        </button>
-      </nav>
-
-      <main>{mode === 'write' ? <HandwritingPractice /> : <TypingPractice />}</main>
-
-      <footer className="app-footer">
+      <main>
+        <View key={`${item.id}${turn}`} item={item} onNext={next} onResult={(score) => setSaved(recordAttempt(`${key}:${item.id}`, score))} />
+      </main>
+      <footer>
         <p>
-          Words come from{' '}
-          <a href="https://github.com/jkcog/persian-core" target="_blank" rel="noreferrer">
-            persian-core
-          </a>
-          &apos;s shared lexicon. For letter <em>recognition</em> (placing dots on pre-drawn
-          skeletons), see{' '}
-          <a href="https://jkcog.github.io/noghteh/" target="_blank" rel="noreferrer">
-            noghteh
-          </a>
-          - benevis is its production-side complement.
+          {items.filter(known).length} of {items.length} {mode === 'letters' ? 'letters' : 'words'} known.
+          {item.lesson ? ` This one is from lesson ${item.lesson} of ` : ' '}
+          {item.lesson ? <a href="https://jkcog.github.io/harf-bezan/">Harf Bezan</a> : null}
+          {item.lesson ? '.' : ''}
         </p>
+        <a href="https://jkcog.github.io/persian-resources/">More free Persian tools</a>
       </footer>
     </div>
   );
