@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advice, distances, fit, mark, paint, piecesOf } from './ink';
+import { advice, distances, mark, markFree, paint, piecesOf } from './ink';
 
 const W = 120;
 const H = 100;
@@ -7,7 +7,7 @@ const H = 100;
 const bar = [{ x: 100, y: 40 }, { x: 20, y: 40 }];
 const dot = [{ x: 60, y: 75 }];
 const letters = paint([bar, dot], 6, W, H);
-const check = (strokes) => mark(letters, paint(strokes, 6, W, H), W, H, 5);
+const check = (strokes) => mark(letters, paint(strokes, 6, W, H), W, H, 5, 70);
 
 describe('marking', () => {
   it('passes a careful trace', () => {
@@ -19,11 +19,25 @@ describe('marking', () => {
     const result = check([bar]);
     expect(result).toMatchObject({ right: false, missing: 1 });
     expect(result.score).toBeLessThan(0.85);
-    expect(advice(result)).toMatch(/dot is missing/);
+    expect(advice(result)).toMatch(/dot or a mark is missing/);
+  });
+
+  it('notices a dot that should not be there', () => {
+    const result = check([bar, dot, [{ x: 60, y: 10 }]]);
+    expect(result).toMatchObject({ right: false, extra: 1 });
+    expect(advice(result)).toMatch(/too many/);
+  });
+
+  it('accepts two dots written as a dash, but not as one dot', () => {
+    const two = paint([bar, [{ x: 50, y: 75 }], [{ x: 68, y: 75 }]], 6, W, H);
+    const dash = paint([bar, [{ x: 50, y: 75 }, { x: 68, y: 75 }]], 4, W, H);
+    const one = paint([bar, [{ x: 59, y: 75 }]], 4, W, H);
+    expect(mark(two, dash, W, H, 5, 70).right).toBe(true);
+    expect(mark(two, one, W, H, 5, 70)).toMatchObject({ right: false, missing: 1 });
   });
 
   it('does not pass a line that runs well past the letter', () => {
-    const result = check([[{ x: 118, y: 40 }, { x: 2, y: 40 }], [{ x: 2, y: 5 }, { x: 118, y: 5 }], dot]);
+    const result = check([[{ x: 118, y: 40 }, { x: 2, y: 40 }, { x: 2, y: 5 }], dot]);
     expect(result.right).toBe(false);
     expect(advice(result)).toMatch(/outside/);
   });
@@ -41,8 +55,8 @@ describe('marking', () => {
 describe('writing without a guide', () => {
   it('accepts the right shape at another size and place', () => {
     const small = [bar, dot].map((s) => s.map((p) => ({ x: p.x / 2 + 3, y: p.y / 2 + 40 })));
-    const moved = fit(small, letters, W, 6);
-    expect(mark(letters, paint(moved, 6, W, H), W, H, 8).right).toBe(true);
+    expect(markFree(small, letters, W, H, 12, 70).right).toBe(true);
+    expect(markFree(small.slice(0, 1), letters, W, H, 12, 70)).toMatchObject({ right: false, missing: 1 });
   });
 });
 

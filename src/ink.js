@@ -70,35 +70,95 @@ export function paint(strokes, radius, w, h) {
 }
 
 const box = (points) => {
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  const [x, y, right, bottom] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-  return { x, y, w: right - x, h: bottom - y };
+  const start = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
+  return points.reduce((x, p) => ({ l: Math.min(x.l, p.x), t: Math.min(x.t, p.y), r: Math.max(x.r, p.x), b: Math.max(x.b, p.y) }), start);
 };
 
-/** Moves and resizes strokes to sit over the letters, for writing without a guide. */
-export function fit(strokes, letters, w, radius) {
-  const target = [];
-  letters.forEach((v, i) => { if (v) target.push({ x: i % w, y: Math.floor(i / w) }); });
-  // reduce, because spreading this many numbers overflows the stack
-  const t = target.reduce((b, p) => ({ l: Math.min(b.l, p.x), t: Math.min(b.t, p.y), r: Math.max(b.r, p.x), b: Math.max(b.b, p.y) }), { l: Infinity, t: Infinity, r: 0, b: 0 });
-  const s = box(strokes.flat());
-  const scale = Math.max(t.r - t.l - radius * 2, t.b - t.t - radius * 2, 1) / Math.max(s.w, s.h, 1);
-  const dx = (t.l + t.r) / 2 - (s.x + s.w / 2) * scale;
-  const dy = (t.t + t.b) / 2 - (s.y + s.h / 2) * scale;
+/**
+ * Moves and resizes strokes to sit over the letters, for writing without a
+ * guide. It lines up the bodies and leaves out the dots, so an extra dot can't
+ * squash the rest to make itself fit.
+ */
+export function fit(strokes, letters, w, radius, em) {
+  const pixels = piecesOf(letters, w, letters.length / w).filter((p) => { const x = boxOf(p, w); return Math.max(wide(x), tall(x)) >= 0.26 * em; });
+  const t = pixels.map((p) => boxOf(p, w)).reduce(join);
+  const all = box(strokes.flat());
+  const big = strokes.filter((s) => { const x = box(s); return Math.max(wide(x), tall(x)) >= 0.3 * Math.max(tall(all), 0.3 * wide(all)); });
+  const s = box((big.length ? big : strokes).flat());
+  const scale = Math.max(wide(t) - radius * 2, tall(t) - radius * 2, 1) / Math.max(wide(s), tall(s), 1);
+  const dx = (t.l + t.r) / 2 - ((s.l + s.r) / 2) * scale;
+  const dy = (t.t + t.b) / 2 - ((s.t + s.b) / 2) * scale;
   return strokes.map((stroke) => stroke.map((p) => ({ x: p.x * scale + dx, y: p.y * scale + dy })));
 }
 
+const boxOf = (pixels, w) => {
+  let [l, t, r, b] = [Infinity, Infinity, 0, 0];
+  for (const i of pixels) {
+    const x = i % w;
+    const y = Math.floor(i / w);
+    l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
+  }
+  return { l, t, r, b };
+};
+const join = (a, b) => ({ l: Math.min(a.l, b.l), t: Math.min(a.t, b.t), r: Math.max(a.r, b.r), b: Math.max(a.b, b.b) });
+const wide = (x) => x.r - x.l;
+const tall = (x) => x.b - x.t;
+const apart = (a, b) => Math.hypot((a.l + a.r - b.l - b.r) / 2, (a.t + a.b - b.t - b.b) / 2);
+
 /**
- * Compares ink with letters. `loose` is how far off, in pixels, still counts.
- * Returns how much of the letters was covered, how much ink strayed, and how
- * many separate pieces (dots) were left out.
+ * Checks the dots. People often write two dots as a dash and three as a hat, so
+ * this compares the size of each group of dots, not how many separate marks
+ * there are. `em` is the size of the letters.
  */
-export function mark(letters, ink, w, h, loose) {
+function checkDots(pieces, inkPieces, onBody, w, em) {
+  const groups = [];
+  for (const box of pieces.map((p) => boxOf(p, w)).filter((b) => Math.max(wide(b), tall(b)) < 0.26 * em)) {
+    const near = groups.find((g) => apart(g.box, box) < 0.36 * em);
+    if (near) { near.box = join(near.box, box); near.count += 1; } else groups.push({ box, count: 1 });
+  }
+
+  let extra = 0;
+  let bodies = 0;
+  for (const piece of inkPieces) {
+    const box = boxOf(piece, w);
+    const small = Math.max(wide(box), tall(box)) < 0.45 * em;
+    if (!small || piece.filter(onBody).length > piece.length / 2) { bodies += 1; continue; }
+    const [group] = groups.filter((g) => apart(g.box, box) < 0.45 * em).sort((a, b) => apart(a.box, box) - apart(b.box, box));
+    if (group) group.ink = group.ink ? join(group.ink, box) : box;
+    else extra += 1;
+  }
+
+  // More separate lines than the word has: a second bar on ک, for example.
+  const expected = pieces.length - groups.reduce((n, g) => n + g.count, 0);
+  if (bodies > expected) extra += 1;
+
+  let missing = 0;
+  for (const { box, count, ink } of groups) {
+    if (!ink) missing += count;
+    else if (count > 1 && (wide(ink) < 0.55 * wide(box) || tall(ink) < 0.45 * tall(box))) missing += 1;
+    else if (wide(ink) > Math.max(1.4 * wide(box), 0.235 * em) || tall(ink) > Math.max(1.4 * tall(box), 0.235 * em)) extra += 1;
+  }
+  return { missing, extra };
+}
+
+/**
+ * Compares ink with letters. `loose` is how far off, in pixels, still counts,
+ * and `em` is the size of the letters. Returns how much of the letters was
+ * covered, how much ink strayed, and how many dots are missing or extra.
+ */
+export function mark(letters, ink, w, h, loose, em) {
   const toInk = distances(ink, w, h);
   const toLetters = distances(letters, w, h);
-  const reached = (i) => toInk[i] <= loose;
-  const parts = piecesOf(letters, w, h).map((pixels) => pixels.filter(reached).length / pixels.length);
+  const pieces = piecesOf(letters, w, h);
+  const span = (p) => { const b = boxOf(p, w); return Math.max(wide(b), tall(b)); };
+  const isDot = (p) => span(p) < 0.26 * em;
+
+  const body = new Uint8Array(letters);
+  pieces.filter(isDot).flat().forEach((i) => { body[i] = 0; });
+  const toBody = distances(body, w, h);
+  const { missing, extra } = checkDots(pieces, piecesOf(ink, w, h), (i) => toBody[i] <= loose * 0.6, w, em);
+  // Marks that aren't dots: the hat of آ, and the second bar of گ.
+  const lost = pieces.slice(1).filter((p) => !isDot(p) && p.filter((i) => toInk[i] <= loose * 0.6).length < p.length / 2).length;
 
   let drawn = 0;
   let strayed = 0;
@@ -109,27 +169,52 @@ export function mark(letters, ink, w, h, loose) {
   });
   let size = 0;
   let covered = 0;
-  letters.forEach((v, i) => {
+  body.forEach((v, i) => {
     if (!v) return;
     size += 1;
-    if (reached(i)) covered += 1;
+    if (toInk[i] <= loose) covered += 1;
   });
 
   const result = {
     covered: size ? covered / size : 0,
     strayed: drawn ? strayed / drawn : 0,
-    missing: parts.slice(1).filter((p) => p < 0.5).length,
+    missing: missing + lost,
+    extra,
   };
-  const right = result.covered >= 0.85 && result.strayed <= 0.12 && !result.missing;
+  const right = result.covered >= 0.85 && result.strayed <= 0.12 && !result.missing && !extra;
   const score = Math.max(0, result.covered - result.strayed);
   return { ...result, right, score: right ? Math.max(score, 0.85) : Math.min(score, 0.84) };
 }
 
+/**
+ * Marks writing done without a guide. Nobody's proportions are the font's, so
+ * this tries a few sizes and places and keeps the kindest.
+ */
+export function markFree(strokes, letters, w, h, pen, em) {
+  const start = fit(strokes, letters, w, pen / 2, em);
+  const middle = box(start.flat());
+  const [cx, cy] = [(middle.l + middle.r) / 2, (middle.t + middle.b) / 2];
+  const attempt = ({ scale, dx, dy }) => {
+    const moved = start.map((s) => s.map((p) => ({ x: cx + (p.x - cx) * scale + dx, y: cy + (p.y - cy) * scale + dy })));
+    const result = mark(letters, paint(moved, pen / 2, w, h), w, h, pen * 1.3, em);
+    return { result, at: { scale, dx, dy }, worth: Number(result.right) * 10 + result.score - (result.missing + result.extra) * 0.1 };
+  };
+  const best = (tries) => tries.reduce((a, b) => (b.worth > a.worth ? b : a));
+  let found = best([1, 0.92, 1.08].map((scale) => attempt({ scale, dx: 0, dy: 0 })));
+  const step = pen * 0.5;
+  for (const [dx, dy] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+    if (found.result.right) break;
+    found = best([found, attempt({ ...found.at, dx, dy })]);
+  }
+  return found.result;
+}
+
 /** One plain sentence about what to do next. */
-export function advice({ right, covered, strayed, missing }) {
+export function advice({ right, covered, strayed, missing, extra }) {
   if (right) return 'That’s it.';
   if (covered < 0.4) return 'Keep going. Most of it is still to write.';
-  if (missing) return missing === 1 ? 'Nearly. A dot is missing.' : `Nearly. ${missing} dots or marks are missing.`;
+  if (missing) return missing === 1 ? 'Nearly. A dot or a mark is missing.' : `Nearly. ${missing} dots or marks are missing.`;
+  if (extra) return 'Nearly. There’s a dot or a mark too many.';
   if (strayed > 0.12) return covered >= 0.85 ? 'All there, but some of your line is outside the letters.' : 'Stay closer to the shape.';
   return 'Nearly. Part of the line is missing.';
 }

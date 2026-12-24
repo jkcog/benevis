@@ -20,7 +20,9 @@ The word is drawn with the same font you see, so joins and dots are exact for ev
 
 - how much of the letters you covered,
 - how much of your line is outside them,
-- whether any dot or mark was left out.
+- whether any dot or mark is missing, or extra. Two dots written as a dash and three as a hat are fine.
+
+Writing from memory is marked more loosely, because nobody's proportions match the font. The real letters appear underneath, so any difference is easy to see.
 
 It doesn't check the direction or order of your strokes, and it isn't handwriting recognition: it only knows the word it asked for.
 

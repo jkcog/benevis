@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { advice, fit, mark, paint } from '../ink';
+import { advice, mark, markFree, paint } from '../ink';
 import { Prompt } from './Prompt';
 
 const W = 720;
@@ -107,8 +107,9 @@ export const Write = ({ item, onResult, onNext }) => {
   const check = () => {
     const { size, letters } = pictureOf(item.text);
     const pen = penFor(size);
-    const placed = guide ? strokes : fit(strokes, letters, W, pen / 2);
-    const now = mark(letters, paint(placed, pen / 2, W, H), W, H, guide ? pen * 0.75 : pen * 1.3);
+    const now = guide
+      ? mark(letters, paint(strokes, pen / 2, W, H), W, H, pen * 0.75, size)
+      : markFree(strokes, letters, W, H, pen, size);
     setResult(now);
     onResult(now.score);
   };
