@@ -1,43 +1,35 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
 import App from './App';
 
-beforeEach(() => {
-  localStorage.clear();
-});
+beforeEach(() => localStorage.clear());
+const stored = () => JSON.parse(localStorage.getItem('benevis_progress'));
 
 describe('App', () => {
-  it('renders in handwriting mode by default', () => {
+  it('opens on the first letter, with nothing to check yet', () => {
     render(<App />);
-    expect(screen.getByRole('tab', { name: 'Handwriting' }).getAttribute('aria-selected')).toBe(
-      'true',
-    );
-    expect(screen.getByText(/trace over the faint letter/i)).toBeTruthy();
+    expect(screen.getByText('alef')).toBeTruthy();
+    expect(screen.getByText('Check').disabled).toBe(true);
   });
 
-  it('switches to typing mode and back', () => {
+  it('marks a word typed on the on-screen keys, and moves to one not known yet', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Typing' }));
-    expect(screen.getByRole('tab', { name: 'Typing' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByLabelText(/type the persian word/i)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Handwriting' }));
-    expect(
-      screen.getByRole('tab', { name: 'Handwriting' }).getAttribute('aria-selected'),
-    ).toBe('true');
+    fireEvent.click(screen.getByText('Keyboard'));
+    expect(screen.getByText('mīkhām')).toBeTruthy();
+    for (const letter of 'میخوام') fireEvent.click(screen.getByLabelText(new RegExp(`^${letter}, on`)));
+    expect(screen.getByText('Right first time.')).toBeTruthy();
+    expect(stored()['type:type:می\u200cخوام']).toMatchObject({ attempts: 1, mastered: true });
+    fireEvent.click(screen.getByText('Next'));
+    expect(screen.queryByText('mīkhām')).toBeNull();
   });
 
-  it('records a typing attempt to localStorage under benevis_progress', () => {
+  it('says where a typing mistake is, and lets it be fixed', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Typing' }));
-    const input = screen.getByLabelText(/type the persian word/i);
-    fireEvent.change(input, { target: { value: 'x' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
-
-    const stored = JSON.parse(localStorage.getItem('benevis_progress'));
-    expect(stored).toBeTruthy();
-    const [key] = Object.keys(stored);
-    expect(key.startsWith('type:')).toBe(true);
-    expect(stored[key].attempts).toBe(1);
+    fireEvent.click(screen.getByText('Keyboard'));
+    fireEvent.click(screen.getByLabelText(/^م, on/));
+    fireEvent.click(screen.getByLabelText(/^ش, on/));
+    expect(screen.getByText(/first 1 letter is right/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Delete'));
+    expect(screen.getByText('Good so far.')).toBeTruthy();
   });
 });
