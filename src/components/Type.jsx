@@ -26,7 +26,7 @@ export const Type = ({ item, onResult, onNext }) => {
       onClick={() => press(letter)}
     >
       {letter}
-      {latin && <small lang="en">{latin}</small>}
+      {latin && <small lang="en" aria-hidden="true">{latin}</small>}
     </button>
   );
 
